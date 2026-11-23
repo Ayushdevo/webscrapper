@@ -315,18 +315,18 @@ class HTMLParser:
             except Exception:
                 pass
         def types_in(value):
-            if isinstance(value, list):
-                for item in value:
-                    yield from types_in(item)
-            elif isinstance(value, dict):
-                types = value.get("@type", [])
-                if isinstance(types, str):
-                    types = [types]
-                if isinstance(types, list):
-                    yield from (t for t in types if isinstance(t, str))
-                for key, nested in value.items():
-                    if key != "@type":
-                        yield from types_in(nested)
+            pending = [value]
+            while pending:
+                item = pending.pop()
+                if isinstance(item, list):
+                    pending.extend(reversed(item))
+                elif isinstance(item, dict):
+                    types = item.get("@type", [])
+                    if isinstance(types, str):
+                        types = [types]
+                    if isinstance(types, list):
+                        yield from (label for label in types if isinstance(label, str))
+                    pending.extend(item[key] for key in reversed(item) if key != "@type")
 
         meta["json_ld_types"] = list(dict.fromkeys(types_in(json_ld)))
 
