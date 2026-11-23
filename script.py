@@ -25,6 +25,8 @@ import os
 import random
 import re
 import sys
+import tempfile
+from contextlib import contextmanager
 import time
 from datetime import datetime
 from pathlib import Path
@@ -679,6 +681,22 @@ def score_accuracy(data: dict, mode: str) -> float:
 # EXPORTER
 # ═══════════════════════════════════════════════════════════════
 
+@contextmanager
+def _atomic_export_file(path: Path, *, newline: Optional[str] = None):
+    temp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline=newline, dir=path.parent,
+            prefix=f".{path.name}.", suffix=".tmp", delete=False,
+        ) as handle:
+            temp_path = Path(handle.name)
+            yield handle
+        temp_path.replace(path)
+    finally:
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+
+
 class Exporter:
     def __init__(self, output_dir: str = "datapulse_output"):
         self.dir = Path(output_dir)
@@ -697,7 +715,7 @@ class Exporter:
             indent=2, ensure_ascii=False, allow_nan=False,
         )
         text.encode("utf-8")  # Validate the complete payload before creating a file.
-        with open(path, "w", encoding="utf-8") as f:
+        with _atomic_export_file(path) as f:
             f.write(text)
         log(f"Saved JSON → {path}", "success")
         return str(path)
@@ -728,7 +746,7 @@ class Exporter:
 
         flatten(data)
 
-        with open(path, "w", newline="", encoding="utf-8") as f:
+        with _atomic_export_file(path, newline="") as f:
             writer = csv.DictWriter(f, fieldnames=["key", "value"])
             writer.writeheader()
             writer.writerows(rows)
@@ -763,7 +781,7 @@ class Exporter:
 
         render(data)
 
-        with open(path, "w", encoding="utf-8") as f:
+        with _atomic_export_file(path) as f:
             f.write("\n".join(lines))
 
         log(f"Saved TXT → {path}", "success")
@@ -797,7 +815,7 @@ class Exporter:
 
         render(data)
 
-        with open(path, "w", encoding="utf-8") as f:
+        with _atomic_export_file(path) as f:
             f.write("\n".join(md))
 
         log(f"Saved Markdown → {path}", "success")
