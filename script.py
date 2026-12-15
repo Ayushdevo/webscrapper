@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Optional
 from urllib.parse import urljoin, urlparse
 from uuid import uuid4
+from unicodedata import category
 
 # ── Optional rich console (pretty output) ────────────────────
 try:
@@ -697,6 +698,15 @@ def _atomic_export_file(path: Path, *, newline: Optional[str] = None):
             temp_path.unlink(missing_ok=True)
 
 
+def _csv_cell(value):
+    """Keep untrusted page text literal when imported by spreadsheet apps."""
+    value = str(value)
+    probe = value.lstrip()
+    while probe and category(probe[0]) in {"Cf", "Cc"}:
+        probe = probe[1:].lstrip()
+    return "'" + value if probe.startswith(("=", "+", "-", "@")) else value
+
+
 class Exporter:
     def __init__(self, output_dir: str = "datapulse_output"):
         self.dir = Path(output_dir)
@@ -749,7 +759,7 @@ class Exporter:
         with _atomic_export_file(path, newline="") as f:
             writer = csv.DictWriter(f, fieldnames=["key", "value"])
             writer.writeheader()
-            writer.writerows(rows)
+            writer.writerows({key: _csv_cell(value) for key, value in row.items()} for row in rows)
 
         log(f"Saved CSV → {path}", "success")
         return str(path)
